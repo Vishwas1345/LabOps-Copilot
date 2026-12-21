@@ -87,14 +87,21 @@ export async function removeFixtures(): Promise<void> {
   await prisma.dependency.deleteMany({ where: { id: { in: created.dependencies.splice(0) } } });
 }
 
-/** Waits until `count` sessions in this database wait on a lock. */
+/**
+ * Waits until `count` sessions in this database wait on a lock. Throws at the
+ * deadline: a test that goes on without the interleaving it set up proves
+ * nothing, so it must fail rather than pass.
+ */
 export async function untilBlocked(count: number): Promise<void> {
   const deadline = Date.now() + 10_000;
   for (;;) {
     const [{ waiting }] = await prisma.$queryRaw<[{ waiting: number }]>`
       SELECT count(*)::int AS waiting FROM pg_stat_activity
       WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-    if (waiting >= count || Date.now() > deadline) return;
+    if (waiting >= count) return;
+    if (Date.now() > deadline) {
+      throw new Error(`untilBlocked: ${waiting} of ${count} sessions waited on a lock within 10 s`);
+    }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
