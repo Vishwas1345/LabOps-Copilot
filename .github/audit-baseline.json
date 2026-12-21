@@ -31,6 +31,15 @@
       "reason": "Transitive of prisma via @prisma/config. Dev-only, never shipped in the runtime image."
     },
     {
+      "key": "GHSA-7589-6FVF-X4PW",
+      "package": "effect",
+      "severity": "high",
+      "advisory": "GHSA-7589-6FVF-X4PW",
+      "url": "https://github.com/advisories/GHSA-7589-6fvf-x4pw",
+      "direct": false,
+      "reason": "ReDoS in Schema.TemplateLiteral, fixed in effect 3.22.1. No update reaches it: @prisma/config pins effect exactly (3.21.0 in prisma 6.19.3, 3.20.0 in prisma 7). It ships in the runtime image with the Prisma CLI, which uses it only to read the local prisma config; no untrusted input reaches a template-literal schema. Accepted on 2026-12-21; remove when prisma moves to effect 3.22.1 or later."
+    },
+    {
       "key": "GHSA-82FW-GWWQ-J7X9",
       "package": "vitest",
       "severity": "critical",
