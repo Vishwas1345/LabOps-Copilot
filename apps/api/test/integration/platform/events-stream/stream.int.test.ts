@@ -6,6 +6,7 @@ import { signedInCookie } from '../../../fixtures/session.fixture.js';
 import { loadConfig } from '../../../../src/platform/config/env.js';
 import { prisma } from '../../../../src/db.js';
 import { currentBoundary, readFeed } from '../../../../src/platform/events-stream/feed.js';
+import type * as Feed from '../../../../src/platform/events-stream/feed.js';
 import type * as Session from '../../../../src/platform/auth/session.js';
 import { findSessionOperator } from '../../../../src/platform/auth/session.js';
 
@@ -14,6 +15,14 @@ import { findSessionOperator } from '../../../../src/platform/auth/session.js';
 vi.mock('../../../../src/platform/auth/session.js', async (importOriginal) => {
   const actual = await importOriginal<typeof Session>();
   return { ...actual, findSessionOperator: vi.fn(actual.findSessionOperator) };
+});
+vi.mock('../../../../src/platform/events-stream/feed.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof Feed>();
+  return {
+    ...actual,
+    currentBoundary: vi.fn(actual.currentBoundary),
+    readFeed: vi.fn(actual.readFeed),
+  };
 });
 
 const app = await buildApp({
@@ -203,6 +212,30 @@ describe('GET /api/events/stream', () => {
     } finally {
       session.mockImplementation(real);
     }
+  });
+
+  // Negative: a failed replay must release its subscription, or the poller
+  // keeps querying the database for a client that is gone.
+  it('stops polling when a replay read fails', async () => {
+    const { cookie } = await signedInCookie();
+    const feed = vi.mocked(readFeed);
+    const real = feed.getMockImplementation()!;
+    // Only the replay asks for replayLimit + 1 rows; the poller asks for more.
+    feed.mockImplementation((from, to, limit) =>
+      limit === 3 ? Promise.reject(new Error('database unavailable')) : real(from, to, limit),
+    );
+
+    try {
+      const { ended } = await readStream({ cookie, 'last-event-id': '1' }, () => false, 3_000);
+      expect(ended).toBe(true);
+    } finally {
+      feed.mockImplementation(real);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    vi.mocked(currentBoundary).mockClear();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(currentBoundary).not.toHaveBeenCalled();
   });
 
   it('keeps serving other clients after one disconnects', async () => {

@@ -68,7 +68,7 @@ export function registerEventStreamRoutes<Logger extends FastifyBaseLogger>(
       events.forEach((event, i) => write(message(event, i === events.length - 1 ? boundary : undefined)));
     };
 
-    let subscription: Awaited<ReturnType<FeedHub['subscribe']>>;
+    let subscription: Awaited<ReturnType<FeedHub['subscribe']>> | undefined;
     try {
       subscription = await hub.subscribe((batch) =>
         deliver(batch.events, batch.boundary, batch.truncated),
@@ -83,6 +83,9 @@ export function registerEventStreamRoutes<Logger extends FastifyBaseLogger>(
         );
       }
     } catch (error) {
+      // A failed replay still holds a subscription; without this the poller
+      // runs on for a client that is gone.
+      subscription?.unsubscribe();
       request.log.warn({ err: error }, 'live feed unavailable');
       out.end();
       return;
