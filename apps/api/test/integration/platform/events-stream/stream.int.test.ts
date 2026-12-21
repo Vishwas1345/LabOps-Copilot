@@ -1,11 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../../../../src/app.js';
 import { writeAudit } from '../../../../src/platform/audit/audit.js';
 import { signedInCookie } from '../../../fixtures/session.fixture.js';
 import { loadConfig } from '../../../../src/platform/config/env.js';
 import { prisma } from '../../../../src/db.js';
 import { currentBoundary, readFeed } from '../../../../src/platform/events-stream/feed.js';
+import type * as Session from '../../../../src/platform/auth/session.js';
+import { findSessionOperator } from '../../../../src/platform/auth/session.js';
+
+// The real session read, wrapped so one test can make it fail. Not a spy on
+// the Prisma delegate: restoring a spy there leaves the method undefined.
+vi.mock('../../../../src/platform/auth/session.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof Session>();
+  return { ...actual, findSessionOperator: vi.fn(actual.findSessionOperator) };
+});
 
 const app = await buildApp({
   config: { ...loadConfig(), DEMO_ENABLED: false },
@@ -177,6 +186,23 @@ describe('GET /api/events/stream', () => {
     const { ended } = await readStream({ cookie }, () => false, 3_000);
 
     expect(ended).toBe(true);
+  });
+
+  // Negative: a session the heartbeat cannot verify ends the stream; the
+  // failed read must not become an unhandled rejection that kills the API.
+  it('ends the stream when the heartbeat cannot read the session', async () => {
+    const { cookie } = await signedInCookie();
+    const session = vi.mocked(findSessionOperator);
+    const real = session.getMockImplementation()!;
+    // The guard's read at connect succeeds; every later read (the heartbeat) fails.
+    session.mockImplementationOnce(real).mockRejectedValue(new Error('database unavailable'));
+
+    try {
+      const { ended } = await readStream({ cookie }, () => false, 3_000);
+      expect(ended).toBe(true);
+    } finally {
+      session.mockImplementation(real);
+    }
   });
 
   it('keeps serving other clients after one disconnects', async () => {

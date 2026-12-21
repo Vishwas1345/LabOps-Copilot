@@ -93,10 +93,18 @@ export function registerEventStreamRoutes<Logger extends FastifyBaseLogger>(
     // Heartbeat, and the session re-checked on it: a revoked or expired
     // session ends the stream instead of watching forever.
     const heartbeat = setInterval(() => {
-      void findSessionOperator(token).then((operator) => {
-        if (operator) write(': heartbeat\n\n');
-        else out.end();
-      });
+      // A session that cannot be read is treated as revoked: the stream ends
+      // and the browser reconnects, rather than the rejection killing the API.
+      void findSessionOperator(token).then(
+        (operator) => {
+          if (operator) write(': heartbeat\n\n');
+          else out.end();
+        },
+        (error: unknown) => {
+          request.log.warn({ err: error }, 'live feed heartbeat failed; ending the stream');
+          out.end();
+        },
+      );
     }, options.heartbeatMs);
 
     request.raw.on('close', () => {
