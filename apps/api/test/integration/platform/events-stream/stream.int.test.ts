@@ -197,18 +197,20 @@ describe('GET /api/events/stream', () => {
     expect(ended).toBe(true);
   });
 
-  // Negative: a session the heartbeat cannot verify ends the stream; the
-  // failed read must not become an unhandled rejection that kills the API.
-  it('ends the stream when the heartbeat cannot read the session', async () => {
+  // Negative: a heartbeat that cannot read the session skips that beat. The
+  // rejection must not kill the API, and the stream must outlive the outage.
+  it('keeps the stream through a failed heartbeat read', async () => {
     const { cookie } = await signedInCookie();
     const session = vi.mocked(findSessionOperator);
     const real = session.getMockImplementation()!;
-    // The guard's read at connect succeeds; every later read (the heartbeat) fails.
-    session.mockImplementationOnce(real).mockRejectedValue(new Error('database unavailable'));
+    const outage = () => Promise.reject(new Error('database unavailable'));
+    // The guard's read succeeds, the next two heartbeats fail, then reads recover.
+    session.mockImplementationOnce(real).mockImplementationOnce(outage).mockImplementationOnce(outage);
 
     try {
-      const { ended } = await readStream({ cookie }, () => false, 3_000);
-      expect(ended).toBe(true);
+      const { ended, text } = await readStream({ cookie }, (t) => t.includes(': heartbeat'), 3_000);
+      expect(ended).toBe(false);
+      expect(text).toContain(': heartbeat');
     } finally {
       session.mockImplementation(real);
     }
