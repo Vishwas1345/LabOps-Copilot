@@ -7,6 +7,7 @@ import { ingestEvent } from '../../../../src/modules/events/service.js';
 import { createSimulatedLabs } from '../../../../src/modules/labs/service.js';
 import { createTrainingEvent } from '../../../../src/modules/labs/simulator.js';
 import { createLogger } from '../../../../src/platform/observability/logger.js';
+import { untilBlocked } from '../../../fixtures/incident.fixture.js';
 import { correlateWindow, handleCorrelate } from '../../../../src/modules/incidents/jobs/correlate.job.js';
 
 const ACTOR: Actor = { type: 'system', id: 'correlate-test' };
@@ -60,18 +61,6 @@ const incidentsOf = (labIds: string[]) =>
   });
 
 const windowOf = (at: string) => correlationWindow(new Date(at)).start;
-
-/** Waits until `count` sessions in this database wait on a lock. */
-async function untilBlocked(count: number) {
-  const deadline = Date.now() + 10_000;
-  for (;;) {
-    const [{ waiting }] = await prisma.$queryRaw<[{ waiting: number }]>`
-      SELECT count(*)::int AS waiting FROM pg_stat_activity
-      WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-    if (waiting >= count || Date.now() > deadline) return;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-}
 
 describe('correlateWindow', () => {
   // The project's most important negative test (correlation-engine skill).
