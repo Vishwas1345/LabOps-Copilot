@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { labPlatformAdapter } from '../../../../src/modules/integrations/adapters/lab-platform-adapter.js';
 import { NO_CAPABILITIES, stateFor } from '../../../../src/modules/integrations/adapters/adapter.js';
 import { simulatorAdapter, simulatorCapabilities } from '../../../../src/modules/integrations/adapters/simulator-adapter.js';
+import { EVENT_TYPES } from '../../../../src/modules/events/schemas.js';
 
 describe('labPlatformAdapter', () => {
   // The integration gate, expressed as a test. Until the platform owner supplies
@@ -54,7 +55,8 @@ describe('simulatorAdapter', () => {
     const result = await simulatorAdapter.testConnection({});
 
     expect(result.ok).toBe(true);
-    expect(result.eventTypes).toContain('provision_failed');
+    // Negative: advertising a type the event schema refuses misleads the operator.
+    expect([...(result.eventTypes ?? [])].sort()).toEqual([...EVENT_TYPES].sort());
   });
 
   // Negative: even a working data connection must never enable live recovery.

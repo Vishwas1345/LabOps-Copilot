@@ -27,7 +27,8 @@ export const simulatorAdapter: ProviderAdapter = {
     return {
       ok: true,
       detail: 'Simulated provider is always available. No external system is contacted.',
-      eventTypes: ['provision_failed', 'lab_ready', 'permission_denied'],
+      // Exactly what the event schema accepts; anything else would be refused.
+      eventTypes: ['provision_succeeded', 'provision_failed'],
     };
   },
 };
