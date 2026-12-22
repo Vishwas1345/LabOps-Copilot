@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ErrorState } from '@/components/error-state';
 import { StatusBadge } from '@/components/status-badge';
 import { SubmitButton } from '@/components/submit-button';
 
@@ -59,6 +60,27 @@ describe('StatusBadge', () => {
 
     expect(html).toContain('manual review');
     expect(html).toContain('bg-danger-bg');
+  });
+});
+
+describe('ErrorState', () => {
+  afterEach(() => refresh.mockClear());
+
+  // Negative: reset() alone re-renders the failed server output, so a retry
+  // must also fetch the page again.
+  it('refetches the page when the operator tries again', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { act } = await import('react');
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const reset = vi.fn();
+    await act(async () => root.render(<ErrorState reset={reset} />));
+
+    await act(async () => container.querySelector('button')?.click());
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(reset).toHaveBeenCalledTimes(1);
+    await act(async () => root.unmount());
   });
 });
 
