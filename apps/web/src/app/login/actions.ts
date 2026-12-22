@@ -15,6 +15,7 @@ export interface SignInState {
 }
 
 // One message per outcome, none of which says whether the username exists.
+const UNAVAILABLE = 'Sign-in is unavailable right now.';
 const MESSAGES: Record<number, string> = {
   400: 'Enter a username and a password.',
   401: 'Invalid username or password.',
@@ -27,13 +28,13 @@ export async function signIn(_previous: SignInState, form: FormData): Promise<Si
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ username: form.get('username'), password: form.get('password') }),
     cache: 'no-store',
-  });
-  if (!response.ok) {
-    return { error: MESSAGES[response.status] ?? 'Sign-in is unavailable right now.' };
-  }
+  }).catch(() => null);
+  // An unreachable API or a non-JSON reply is a message on the form, not a crash.
+  if (!response) return { error: UNAVAILABLE };
+  if (!response.ok) return { error: MESSAGES[response.status] ?? UNAVAILABLE };
   const token = sessionTokenFrom(response.headers.getSetCookie(), SESSION_COOKIE);
-  const parsed = loginSchema.safeParse(await response.json());
-  if (!token || !parsed.success) return { error: 'Sign-in is unavailable right now.' };
+  const parsed = loginSchema.safeParse(await response.json().catch(() => null));
+  if (!token || !parsed.success) return { error: UNAVAILABLE };
 
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
