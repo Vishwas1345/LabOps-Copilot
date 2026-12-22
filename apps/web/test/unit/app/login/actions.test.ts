@@ -72,4 +72,21 @@ describe('signIn', () => {
     expect((await signIn({ error: null }, form())).error).toMatch(/unavailable/);
     expect(set).not.toHaveBeenCalled();
   });
+
+  // Negative: an unreachable API or a non-JSON reply becomes a form message.
+  it.each([
+    ['the API cannot be reached', () => Promise.reject(new TypeError('fetch failed'))],
+    [
+      'the API answers 200 with HTML',
+      () =>
+        Promise.resolve(
+          new Response('<html>', { status: 200, headers: { 'set-cookie': 'labops_session=tok; Path=/' } }),
+        ),
+    ],
+  ])('says sign-in is unavailable when %s', async (_label, reply) => {
+    vi.stubGlobal('fetch', vi.fn(reply));
+
+    expect((await signIn({ error: null }, form())).error).toMatch(/unavailable/);
+    expect(set).not.toHaveBeenCalled();
+  });
 });
