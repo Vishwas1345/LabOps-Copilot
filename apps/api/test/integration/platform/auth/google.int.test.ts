@@ -15,6 +15,7 @@ const CLIENT_ID = 'test-client.apps.googleusercontent.com';
 const CLIENT_SECRET = 'google-client-secret-never-echoed-7c1d';
 const ALLOWED = `ops-${randomUUID()}@example.test`;
 const OTHER_ALLOWED = `lead-${randomUUID()}@example.test`;
+const RECYCLED = `former-${randomUUID()}@example.test`;
 
 const { privateKey, publicKey } = await generateKeyPair('RS256');
 const { privateKey: strangerKey } = await generateKeyPair('RS256');
@@ -35,7 +36,7 @@ const googleEnv = {
   GOOGLE_CLIENT_ID: CLIENT_ID,
   GOOGLE_CLIENT_SECRET: CLIENT_SECRET,
   GOOGLE_REDIRECT_URI: 'http://localhost:3000/auth/google/callback',
-  GOOGLE_ALLOWED_EMAILS: [ALLOWED, OTHER_ALLOWED],
+  GOOGLE_ALLOWED_EMAILS: [ALLOWED, OTHER_ALLOWED, RECYCLED],
 };
 const app = await buildApp({
   config: { ...loadConfig(), DEMO_ENABLED: false, ...googleEnv },
@@ -44,7 +45,7 @@ const app = await buildApp({
 const plain = await buildApp({ config: { ...loadConfig(), DEMO_ENABLED: false } });
 
 afterAll(async () => {
-  await prisma.operator.deleteMany({ where: { username: { in: [ALLOWED, OTHER_ALLOWED] } } });
+  await prisma.operator.deleteMany({ where: { username: { in: [ALLOWED, OTHER_ALLOWED, RECYCLED] } } });
   await app.close();
   await plain.close();
   await prisma.$disconnect();
@@ -165,6 +166,22 @@ describe('Google sign-in', () => {
     expect(audit).toMatchObject({ outcome: 'rejected', metadata: { provider: 'google', reason: 'not_allowed' } });
     // The audit is permanent: it records why, never who.
     expect(JSON.stringify(audit.metadata)).not.toContain(stranger);
+  });
+
+  // Negative: Google subjects are the identity, not the email. A new account
+  // given a recycled address must not inherit the operator linked to it.
+  it('refuses a second Google account for an address already linked', async () => {
+    const nonce = b64();
+    const first = await signIn(await idToken({ sub: `google-${randomUUID()}`, email: RECYCLED, nonce }), nonce);
+    expect(first.statusCode).toBe(200);
+    const newcomer = `google-${randomUUID()}`;
+    const nonce2 = b64();
+    const response = await signIn(await idToken({ sub: newcomer, email: RECYCLED, nonce: nonce2 }), nonce2);
+
+    expect(response.statusCode).toBe(401);
+    expect(response.headers['set-cookie']).toBeUndefined();
+    expect(await prisma.operatorIdentity.count({ where: { subject: newcomer } })).toBe(0);
+    expect((await lastGoogleAudit()).metadata).toMatchObject({ reason: 'account_changed' });
   });
 
   it('refuses an unverified Google email', async () => {

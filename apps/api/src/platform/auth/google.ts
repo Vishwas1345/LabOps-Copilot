@@ -23,7 +23,12 @@ export interface GoogleIdentity {
   email: string;
 }
 
-export type GoogleFailure = 'exchange_failed' | 'invalid_token' | 'email_unverified' | 'not_allowed';
+export type GoogleFailure =
+  | 'exchange_failed'
+  | 'invalid_token'
+  | 'email_unverified'
+  | 'not_allowed'
+  | 'account_changed';
 
 export class GoogleSignInError extends Error {
   constructor(readonly reason: GoogleFailure) {
