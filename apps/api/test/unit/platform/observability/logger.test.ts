@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../../../../src/platform/observability/logger.js';
 
 const SECRET = 'sk-live-should-never-appear';
@@ -45,5 +45,23 @@ describe('createLogger', () => {
     expect(line.incidentId).toBe('inc-1');
     expect(line.tokenCount).toBe(3);
     expect(line.service).toBe('labops-api');
+  });
+
+  describe('level from the environment', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    // Negative: the process logger is built at import, before config is
+    // validated; a typo there must not crash with pino's own message.
+    it('falls back to info for an unknown LOG_LEVEL', () => {
+      vi.stubEnv('LOG_LEVEL', 'verbose');
+
+      expect(createLogger({ write: () => undefined }).level).toBe('info');
+    });
+
+    it('uses a known LOG_LEVEL', () => {
+      vi.stubEnv('LOG_LEVEL', 'silent');
+
+      expect(createLogger({ write: () => undefined }).level).toBe('silent');
+    });
   });
 });
