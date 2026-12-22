@@ -144,7 +144,8 @@ export function createGeminiProvider(options: GeminiProviderOptions): LlmProvide
           throw new ProviderRefusalError();
         }
 
-        const text = body.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+        // A reply can arrive split across several parts; the answer is all of them.
+        const text = (body.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? '').join('');
         const usage = body.usageMetadata;
 
         // finishReason is returned even on success: MAX_TOKENS marks a cut-off

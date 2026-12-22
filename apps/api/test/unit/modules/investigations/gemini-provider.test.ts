@@ -128,6 +128,18 @@ describe('createGeminiProvider', () => {
   });
 
   // Negative: a block reason is a refusal, not something to retry.
+  it('joins a reply split across several parts', async () => {
+    const { fetchImpl } = recordingFetch(
+      async () =>
+        new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"a":' }, { text: '1}' }] } }] }),
+          { status: 200 },
+        ),
+    );
+
+    expect((await run(fetchImpl)).raw).toBe('{"a":1}');
+  });
+
   it('raises a refusal when the prompt is blocked', async () => {
     const { fetchImpl, calls } = recordingFetch(async () =>
       new Response(JSON.stringify({ promptFeedback: { blockReason: 'SAFETY' } })),
