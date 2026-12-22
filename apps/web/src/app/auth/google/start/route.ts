@@ -4,6 +4,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiUrl } from '@/lib/api';
+import { API_TIMEOUT_MS } from '@/lib/api-client';
 import {
   codeChallenge,
   encodeFlow,
@@ -28,6 +29,7 @@ export async function GET(request: Request): Promise<Response> {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ state: flow.state, codeChallenge: codeChallenge(flow.codeVerifier), nonce: flow.nonce }),
     cache: 'no-store',
+    signal: AbortSignal.timeout(API_TIMEOUT_MS),
   }).catch(() => null);
   const parsed = response?.ok ? authorizationSchema.safeParse(await response.json().catch(() => null)) : null;
   if (!parsed?.success) {

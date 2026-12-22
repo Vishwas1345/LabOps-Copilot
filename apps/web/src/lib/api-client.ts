@@ -14,6 +14,10 @@ export class InvalidApiUrlError extends Error {
 
 const DEFAULT_API_URL = 'http://localhost:4000';
 
+// Server-side reads from the API give up after this, so a hung API fails the
+// page instead of holding it for undici's five-minute default.
+export const API_TIMEOUT_MS = 10_000;
+
 /** Requires an absolute http(s) URL; strips a trailing slash before joining. */
 export function buildApiUrl(
   baseUrl: string | undefined = process.env.NEXT_PUBLIC_API_URL,
@@ -48,6 +52,7 @@ export async function fetchHealth(
   try {
     const response = await fetch(buildApiUrl(baseUrl, '/health'), {
       cache: 'no-store',
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
       ...init,
     });
 

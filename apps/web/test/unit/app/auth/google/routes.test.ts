@@ -33,6 +33,7 @@ describe('GET /auth/google/start', () => {
     expect(Object.keys(sent).sort()).toEqual(['codeChallenge', 'nonce', 'state']);
     // The verifier itself never leaves this server before the exchange.
     expect(JSON.stringify(sent)).not.toContain('codeVerifier');
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 
   // Negative: whatever the API answers, the browser only goes to Google.

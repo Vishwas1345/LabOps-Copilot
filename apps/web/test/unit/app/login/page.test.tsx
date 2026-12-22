@@ -18,4 +18,14 @@ describe('LoginPage', () => {
     expect(html).toContain('Sign in');
     expect(html).not.toContain('Sign in with Google');
   });
+
+  it('bounds both API calls with a timeout', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response('{}', { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await LoginPage({ searchParams: Promise.resolve({}) });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchMock.mock.calls) expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
 });
