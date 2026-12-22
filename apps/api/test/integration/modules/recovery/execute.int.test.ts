@@ -232,5 +232,9 @@ describe('execute job', () => {
     expect(await actionOf(recoveryActionId)).toMatchObject({ status: 'failed' });
     expect(await labStatuses(labIds)).toEqual(['failed', 'failed']);
     expect((await incidentOf(incidentId)).status).toBe('manual_review');
+    // Every state change is audited, exhaustion included.
+    expect(
+      await prisma.auditEntry.count({ where: { action: 'recovery.failed', targetId: recoveryActionId } }),
+    ).toBe(1);
   });
 });

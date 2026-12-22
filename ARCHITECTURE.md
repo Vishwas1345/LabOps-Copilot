@@ -904,7 +904,7 @@ show them:
 | `investigation.completed`, `investigation.failed` | The investigate job |
 | `recovery.proposed` | A proposal and its policy decision (`recovery/services/propose.ts`) |
 | `recovery.approved`, `recovery.rejected`, `recovery.expired` | Approval, rejection and the expiry sweep (`recovery/services/approve.ts`) |
-| `recovery.blocked`, `recovery.started`, `recovery.verified` | The execute job: revalidation, the run, verification |
+| `recovery.blocked`, `recovery.started`, `recovery.verified`, `recovery.failed` | The execute job: revalidation, the run, verification, exhaustion |
 | `job.failed` | A job out of attempts (`platform/jobs/runner.ts`, `reconcile.ts`) |
 | `auth.login`, `auth.logout` | Sign-in (password or Google, success or refusal) and sign-out |
 | `operator.seeded` | `seed-operator` creating or resetting the operator |
