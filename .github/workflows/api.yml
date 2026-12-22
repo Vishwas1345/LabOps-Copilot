@@ -46,6 +46,11 @@ jobs:
       - name: Build
         run: npm run build -w @labops/api
 
+      # The build covers src only (tsconfig.build.json); vitest strips types
+      # without checking them, so this is the one pass that checks test/.
+      - name: Type-check the tests
+        run: npm run typecheck -w @labops/api
+
       - name: Validate the Prisma schema
         run: npm run prisma:validate -w @labops/api
         env:
