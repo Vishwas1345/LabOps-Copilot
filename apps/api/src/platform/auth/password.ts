@@ -7,6 +7,9 @@ import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 // for a login. maxmem must exceed 128 * N * r or Node refuses.
 const COST = { N: 2 ** 15, r: 8, p: 1 } as const;
 const MAX_MEMORY = 64 * 1024 * 1024;
+// maxmem caps N and r, but not p: each unit of p is another full pass, so a
+// stored hash with a large p would pin a thread-pool worker for seconds.
+const MAX_PARALLELISM = 16;
 const KEY_LENGTH = 64;
 const SALT_LENGTH = 16;
 
@@ -34,7 +37,10 @@ export async function hashPassword(password: string): Promise<string> {
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [scheme, n, r, p, salt, hash] = stored.split('$');
   const cost = { N: Number(n), r: Number(r), p: Number(p) };
-  if (scheme !== 'scrypt' || !salt || !hash || !Object.values(cost).every(Number.isInteger)) {
+  if (
+    scheme !== 'scrypt' || !salt || !hash ||
+    !Object.values(cost).every(Number.isInteger) || cost.p < 1 || cost.p > MAX_PARALLELISM
+  ) {
     return false;
   }
   const expected = Buffer.from(hash, 'base64url');
