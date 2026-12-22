@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { writeAudit } from '../audit/audit.js';
 import { prisma } from '../../db.js';
 import type { GoogleFailure, GoogleIdentity } from './google.js';
+import { GoogleSignInError } from './google.js';
 import { hashPassword, verifyPassword } from './password.js';
 import type { SessionOperator } from './session.js';
 import { createSession, revokeSession } from './session.js';
@@ -77,9 +78,17 @@ function signInGoogleOnce(identity: GoogleIdentity): Promise<SignedIn> {
     });
     let operator = linked?.operator;
     if (!operator) {
+      const named = await tx.operator.findUnique({
+        where: { username: identity.email },
+        select: { id: true, username: true },
+      });
+      // A different Google account now holds an address an operator already
+      // signs in with (a recycled mailbox): it must not inherit that operator.
+      if (named && (await tx.operatorIdentity.count({ where: { operatorId: named.id, provider: 'google' } })) > 0) {
+        throw new GoogleSignInError('account_changed');
+      }
       operator =
-        (await tx.operator.findUnique({ where: { username: identity.email }, select: { id: true, username: true } })) ??
-        (await tx.operator.create({ data: { username: identity.email }, select: { id: true, username: true } }));
+        named ?? (await tx.operator.create({ data: { username: identity.email }, select: { id: true, username: true } }));
       await tx.operatorIdentity.create({
         data: { provider: 'google', subject: identity.subject, email: identity.email, operatorId: operator.id },
       });
