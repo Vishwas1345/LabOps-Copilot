@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { scrypt } from 'node:crypto';
+import type * as Crypto from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
 import { hashPassword, verifyPassword } from '../../../../src/platform/auth/password.js';
+
+// Pass-through spy, so a test can see whether any hashing ran.
+vi.mock('node:crypto', async (importOriginal) => {
+  const actual = await importOriginal<typeof Crypto>();
+  return { ...actual, scrypt: vi.fn(actual.scrypt) };
+});
 
 describe('password hashing', () => {
   it('verifies the right password', async () => {
@@ -35,5 +43,15 @@ describe('password hashing', () => {
     ['cost over the memory cap', 'scrypt$1073741824$8$1$c2FsdA$eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eA'],
   ])('rejects a malformed stored hash (%s)', async (_label, stored) => {
     expect(await verifyPassword('anything', stored)).toBe(false);
+  });
+
+  // Negative: a parallelism scrypt accepts but that takes seconds per check
+  // must fail closed before any work, not tie up the crypto thread pool.
+  it('rejects a stored hash whose parallelism is past the cap without hashing', async () => {
+    vi.mocked(scrypt).mockClear();
+    const stored = `scrypt$32768$8$17$c2FsdA$${'x'.repeat(86)}`;
+
+    expect(await verifyPassword('anything', stored)).toBe(false);
+    expect(scrypt).not.toHaveBeenCalled();
   });
 });
