@@ -51,6 +51,13 @@ describe('GET /api/events/stream (relay)', () => {
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ cookie: 'labops_session=tok' });
   });
 
+  // Negative: an unreachable API is a plain 502, not an unhandled error.
+  it('answers 502 when the API cannot be reached', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
+
+    expect((await GET(request())).status).toBe(502);
+  });
+
   it('passes an upstream refusal through', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
 

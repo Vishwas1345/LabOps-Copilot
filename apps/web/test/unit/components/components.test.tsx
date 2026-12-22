@@ -64,7 +64,11 @@ describe('StatusBadge', () => {
 describe('LiveRefresh', () => {
   // A stand-in EventSource the test can push messages through.
   class FakeEventSource {
+    static readonly CLOSED = 2;
     static opened: FakeEventSource[] = [];
+    readyState = 0;
+    onerror: (() => void) | null = null;
+    onopen: (() => void) | null = null;
     onmessage: ((message: { data: string }) => void) | null = null;
     listeners: Record<string, () => void> = {};
     closed = false;
@@ -165,5 +169,49 @@ describe('LiveRefresh', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
 
     await act(async () => root.unmount());
+  });
+  // A non-200 reply closes an EventSource for good, so the component must
+  // re-check the session and reopen it; a dropped connection the browser is
+  // retrying is left alone.
+  it('refreshes and reopens a closed stream with a capped backoff', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const { createRoot } = await import('react-dom/client');
+    const { act } = await import('react');
+    const { LiveRefresh } = await import('@/components/live-refresh');
+    const root = createRoot(document.createElement('div'));
+    const latest = () => FakeEventSource.opened[FakeEventSource.opened.length - 1];
+    // Closes the newest stream and returns how long until the next one opens.
+    const closeAndTimeReopen = async () => {
+      const before = FakeEventSource.opened.length;
+      latest().readyState = FakeEventSource.CLOSED;
+      await act(async () => latest().onerror?.());
+      let waited = 0;
+      while (FakeEventSource.opened.length === before && waited < 120_000) {
+        await act(async () => vi.advanceTimersByTime(1000));
+        waited += 1000;
+      }
+      return waited;
+    };
+
+    await act(async () => root.render(<LiveRefresh />));
+    await act(async () => {
+      latest().onerror?.();
+      vi.advanceTimersByTime(120_000);
+    });
+    expect(FakeEventSource.opened).toHaveLength(1);
+    expect(refresh).not.toHaveBeenCalled();
+
+    const delays = [];
+    for (let i = 0; i < 6; i += 1) delays.push(await closeAndTimeReopen());
+    expect(delays).toEqual([5000, 10_000, 20_000, 40_000, 60_000, 60_000]);
+    expect(refresh).toHaveBeenCalledTimes(6);
+
+    // A successful open resets the backoff.
+    await act(async () => latest().onopen?.());
+    expect(await closeAndTimeReopen()).toBe(5000);
+
+    await act(async () => root.unmount());
+    expect(latest().closed).toBe(true);
   });
 });
