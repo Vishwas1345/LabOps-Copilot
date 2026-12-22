@@ -76,6 +76,13 @@ describe('buildEvidencePack', () => {
     expect(JSON.stringify(pack)).not.toMatch(/hunter2|abc123/);
     expect(summary.redactions).toBe(2);
   });
+
+  // Stored messages were redacted at ingest; the pack still reports them.
+  it('counts values already redacted at ingest', () => {
+    const { summary } = build(['auth failed password=[redacted]', 'ok']);
+
+    expect(summary.redactions).toBe(1);
+  });
 });
 
 describe('buildPrompt', () => {
