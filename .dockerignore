@@ -1,0 +1,24 @@
+# Every image builds from the repository root (docker-compose.yml, render.yaml,
+# scripts/deploy-image-smoke.sh), so this is the only ignore file that applies.
+# The images install and build inside the container: host node_modules would
+# overwrite them with host-platform binaries, and .env holds real secrets.
+
+.git
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/*.log
+apps/api/generated
+apps/web/test-results
+apps/web/playwright-report
+
+**/.env
+**/.env.*
+!**/.env.example
+
+# Internal documents and per-machine files, never part of an image.
+LabOps_Copilot_Project_Specification-2.md
+compose.local.yml
+.claude
