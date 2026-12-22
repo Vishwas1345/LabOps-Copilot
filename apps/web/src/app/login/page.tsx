@@ -16,7 +16,7 @@ const providersSchema = z.object({ data: z.object({ google: z.boolean() }) });
 // Offered only when the API says Google is configured; any failure hides it.
 async function googleEnabled(): Promise<boolean> {
   const response = await fetch(apiUrl('/api/auth/providers'), { cache: 'no-store' }).catch(() => null);
-  const parsed = response?.ok ? providersSchema.safeParse(await response.json()) : null;
+  const parsed = response?.ok ? providersSchema.safeParse(await response.json().catch(() => null)) : null;
   return parsed?.success === true && parsed.data.data.google;
 }
 

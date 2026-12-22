@@ -38,7 +38,7 @@ export async function GET(request: Request): Promise<Response> {
   if (response.status === 403) return finish('/login?error=google_not_allowed');
 
   const token = response.ok ? sessionTokenFrom(response.headers.getSetCookie(), SESSION_COOKIE) : null;
-  const parsed = response.ok ? loginSchema.safeParse(await response.json()) : null;
+  const parsed = response.ok ? loginSchema.safeParse(await response.json().catch(() => null)) : null;
   if (!token || !parsed?.success) return finish('/login?error=google_failed');
 
   const done = finish('/');
