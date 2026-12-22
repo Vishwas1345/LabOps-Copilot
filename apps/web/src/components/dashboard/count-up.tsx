@@ -11,7 +11,11 @@ const DURATION_MS = 900;
 export function CountUp({ value }: { value: number }) {
   const [shown, setShown] = useState(value);
   useEffect(() => {
-    if (value === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Without an animation the number must still follow a refreshed value.
+    if (value === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setShown(value);
+      return;
+    }
     let frame = 0;
     const start = performance.now();
     const tick = (now: number) => {

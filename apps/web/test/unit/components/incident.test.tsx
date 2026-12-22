@@ -16,7 +16,10 @@ function mount(element: React.ReactNode) {
   return { container, unmount: () => act(() => root.unmount()) };
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('ConfidenceGauge', () => {
   it("shows the figure and says it is the model's own estimate", () => {
@@ -71,5 +74,21 @@ describe('CountUp', () => {
   // The server and a no-JavaScript reader see the real number, never zero.
   it('renders the final value before any animation', () => {
     expect(renderToStaticMarkup(<CountUp value={19} />)).toContain('>19<');
+  });
+
+  // Negative: a refresh to zero, or with reduced motion, skips the animation
+  // and must not leave the previous number on screen.
+  it.each([
+    ['drops to zero', false, 0],
+    ['changes with reduced motion', true, 4],
+  ])('shows the new value when it %s', (_label, reduced, next) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: reduced }));
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() => root.render(<CountUp value={7} />));
+    act(() => root.render(<CountUp value={next} />));
+    expect(container.textContent).toBe(String(next));
+    act(() => root.unmount());
   });
 });
