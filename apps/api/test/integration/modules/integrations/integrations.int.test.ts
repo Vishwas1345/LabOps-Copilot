@@ -177,6 +177,23 @@ describe('PUT /api/integrations/:provider', () => {
     expect(rows[0].displayName).toBe('Second');
   });
 
+  // Negative: a failed test of the old credential must not stick to a new one.
+  it('clears the old credential\'s test results when a new one is saved', async () => {
+    await PUT('simulator', { displayName: 'Sim', credential: SECRET });
+    await prisma.integrationConnection.update({
+      where: { provider: 'simulator' },
+      data: { state: 'error', supportedEventTypes: ['provision_failed'], lastSuccessfulTestAt: new Date() },
+    });
+
+    await PUT('simulator', { displayName: 'Sim', credential: 'a-replacement-secret' });
+
+    const row = await prisma.integrationConnection.findUniqueOrThrow({ where: { provider: 'simulator' } });
+    expect(row.state).toBe('connected');
+    // Never shown as tested: nothing has tested this credential yet.
+    expect(row.supportedEventTypes).toBeNull();
+    expect(row.lastSuccessfulTestAt).toBeNull();
+  });
+
   // Negative: the credential is audited by presence, never by value.
   it('audits the change without the credential', async () => {
     const before = await auditCount('integration.updated');
