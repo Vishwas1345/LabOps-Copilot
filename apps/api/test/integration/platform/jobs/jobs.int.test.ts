@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Worker } from 'bullmq';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '../../../../src/db.js';
 import { createLogger } from '../../../../src/platform/observability/logger.js';
 import type { JobMessage } from '../../../../src/platform/jobs/queues.js';
@@ -183,6 +183,35 @@ describe('reconcileJobs', () => {
     expect(
       await prisma.auditEntry.count({ where: { action: 'job.failed', targetId: row.id } }),
     ).toBe(1);
+  });
+
+  // Negative: the job finishes between the sweep's read and its Redis check,
+  // so its Redis job is gone; the reconciler must neither rerun nor fail it.
+  it.each([
+    ['resent', 1],
+    ['failed', MAX_ATTEMPTS],
+  ])('does not mark a job %s once it succeeded during the sweep', async (_, attempts) => {
+    const row = await lostRow(attempts);
+    const queue = getQueue('correlate');
+    const getJob = queue.getJob.bind(queue);
+    const spy = vi.spyOn(queue, 'getJob').mockImplementation(async (jobId) => {
+      if (jobId !== row.jobKey) return getJob(jobId);
+      await prisma.jobExecution.update({ where: { id: row.id }, data: { status: 'succeeded' } });
+      return undefined;
+    });
+
+    try {
+      await reconcileJobs();
+    } finally {
+      spy.mockRestore();
+    }
+
+    const after = await prisma.jobExecution.findUniqueOrThrow({ where: { id: row.id } });
+    expect(after.status).toBe('succeeded');
+    expect(await queue.getJob(row.jobKey)).toBeUndefined();
+    expect(
+      await prisma.auditEntry.count({ where: { action: 'job.failed', targetId: row.id } }),
+    ).toBe(0);
   });
 
   it('leaves a fresh row alone, even with no Redis job yet', async () => {
