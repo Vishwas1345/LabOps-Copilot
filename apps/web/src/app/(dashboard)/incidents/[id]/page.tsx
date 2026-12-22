@@ -6,8 +6,8 @@ import { ExpiryCountdown } from '@/components/incident/expiry-countdown';
 import { FlowStepper } from '@/components/incident/flow-stepper';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
+import { SubmitButton } from '@/components/submit-button';
 import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { apiGet, apiRequest } from '@/lib/api';
 import { formatDateTime, formatScore, humanise, noticeFor, summariseStates } from '@/lib/format';
@@ -277,13 +277,12 @@ function ActionCard({ incidentId, action }: { incidentId: string; action: Recove
               <p className="font-medium">Your decision</p>
               <ExpiryCountdown expiresAt={action.expiresAt} />
             </div>
-            <form action={decide.bind(null, incidentId, action.id, 'reject')}>
-              <Button type="submit" variant="outline">
+            {/* One form, so both buttons share its pending state. */}
+            <form className="flex gap-3">
+              <SubmitButton variant="outline" formAction={decide.bind(null, incidentId, action.id, 'reject')}>
                 Reject
-              </Button>
-            </form>
-            <form action={decide.bind(null, incidentId, action.id, 'approve')}>
-              <Button type="submit">Approve</Button>
+              </SubmitButton>
+              <SubmitButton formAction={decide.bind(null, incidentId, action.id, 'approve')}>Approve</SubmitButton>
             </form>
           </div>
         )}
@@ -378,10 +377,10 @@ export default async function IncidentPage({
         actions={
           canInvestigate && (
             <form action={investigate.bind(null, incident.id)}>
-              <Button type="submit">
+              <SubmitButton>
                 <Bot className="size-4" />
                 Investigate
-              </Button>
+              </SubmitButton>
             </form>
           )
         }
