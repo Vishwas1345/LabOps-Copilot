@@ -40,21 +40,32 @@ jobs:
         with:
           list-files: shell
           # Shared build tooling lives at the root. A change to it can break
-          # either service, so it fans out to both.
+          # either service, so it fans out to both. That includes the Node
+          # version, the CI scripts and audit baseline, and the workflows that
+          # run each pipeline; the Prisma schema sits under apps/api.
           filters: |
             web:
               - 'apps/web/**'
               - 'package.json'
               - 'package-lock.json'
               - 'eslint.config.mjs'
+              - '.nvmrc'
+              - 'scripts/**'
+              - '.github/audit-baseline.json'
+              - '.github/workflows/changes.yml'
+              - '.github/workflows/web.yml'
             api:
               - 'apps/api/**'
               - 'package.json'
               - 'package-lock.json'
               - 'eslint.config.mjs'
+              - '.nvmrc'
+              - 'scripts/**'
+              - '.github/audit-baseline.json'
+              - '.github/workflows/changes.yml'
+              - '.github/workflows/api.yml'
               - 'docker-compose.yml'
-              - 'db/**'
-              - 'prisma/**'
+              - '.dockerignore'
             deploy:
               - 'deploy/**'
               - 'render.yaml'
