@@ -65,6 +65,23 @@ describe('expireStaleApprovals', () => {
     ).toBe(1);
   });
 
+  // Negative (#22): a database session west of UTC must not push expiry back.
+  it('expires overdue approvals when the session time zone is not utc', async () => {
+    const { recoveryActionId } = await pending(-60_000);
+    const [{ db }] = await prisma.$queryRaw<[{ db: string }]>`SELECT current_database() AS db`;
+    await prisma.$executeRawUnsafe(`ALTER DATABASE "${db}" SET timezone TO 'America/New_York'`);
+    // New connections pick up the database default; pooled ones would not.
+    await prisma.$disconnect();
+    try {
+      await expireStaleApprovals();
+    } finally {
+      await prisma.$executeRawUnsafe(`ALTER DATABASE "${db}" RESET timezone`);
+      await prisma.$disconnect();
+    }
+
+    expect(await statusOf(recoveryActionId)).toBe('expired');
+  });
+
   // A row being decided right now is skipped, not waited on.
   it('skips a row another transaction holds', async () => {
     const { recoveryActionId } = await pending(-60_000);

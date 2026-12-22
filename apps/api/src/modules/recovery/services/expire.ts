@@ -21,10 +21,12 @@ export async function expireStaleApprovals(now: Date = new Date()): Promise<numb
   for (const { id } of due) {
     const done = await prisma.$transaction(async (tx) => {
       // SKIP LOCKED: another worker's sweep, or an approval deciding this row
-      // right now, owns it; that one settles it and this sweep moves on.
+      // right now, owns it; that one settles it and this sweep moves on. The
+      // column is UTC without a zone, so the instant is converted (#22).
       const [action] = await tx.$queryRaw<LockedAction[]>`
         SELECT id, "incidentId", status, "expiresAt", "approvedAt" FROM "RecoveryAction"
-        WHERE id = ${id} AND status = 'awaiting_approval' AND "expiresAt" <= ${now}
+        WHERE id = ${id} AND status = 'awaiting_approval'
+          AND "expiresAt" <= (${now} AT TIME ZONE 'UTC')
         FOR UPDATE SKIP LOCKED`;
       if (!action) return false;
       await expireAction(tx, action, SWEEPER);
