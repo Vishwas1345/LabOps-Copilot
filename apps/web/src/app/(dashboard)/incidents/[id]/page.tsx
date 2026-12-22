@@ -357,7 +357,8 @@ export default async function IncidentPage({
       {
         lab: labOfEvent.get(event.id) ?? 'unknown lab',
         at: formatDateTime(event.occurredAt),
-        text: `${event.errorCategory}: ${event.message}`,
+        // Uncategorised events have no prefix rather than a literal "null".
+        text: event.errorCategory ? `${event.errorCategory}: ${event.message}` : event.message,
       },
     ]),
   );
