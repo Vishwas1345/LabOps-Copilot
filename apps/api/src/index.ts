@@ -13,14 +13,24 @@ async function main() {
   });
   const app = await buildApp({ config });
 
+  // Once only: one Ctrl+C under a dev runner can arrive twice. A failed step
+  // still exits rather than leaving a half-stopped process.
+  let stopping = false;
   const shutdown = (signal: NodeJS.Signals) => {
+    if (stopping) return;
+    stopping = true;
     void (async () => {
       logger.info({ signal }, 'shutting down');
       await app.close();
       await tracing.shutdown();
       await prisma.$disconnect();
-      process.exit(0);
-    })();
+    })().then(
+      () => process.exit(0),
+      (error: unknown) => {
+        logger.error({ err: error }, 'shutdown failed');
+        process.exit(1);
+      },
+    );
   };
 
   process.on('SIGINT', shutdown);
