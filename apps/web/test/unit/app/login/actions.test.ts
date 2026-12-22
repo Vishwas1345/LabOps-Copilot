@@ -31,7 +31,8 @@ describe('signIn', () => {
       JSON.stringify({ data: { operator: { id: 'op', username: 'operator' }, expiresAt: '2099-01-01T00:00:00.000Z' } }),
       { status: 200, headers: { 'set-cookie': 'labops_session=tok_123; Path=/; HttpOnly' } },
     );
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+    const fetchMock = vi.fn().mockResolvedValue(response);
+    vi.stubGlobal('fetch', fetchMock);
 
     await expect(signIn({ error: null }, form())).rejects.toThrow('NEXT_REDIRECT /');
 

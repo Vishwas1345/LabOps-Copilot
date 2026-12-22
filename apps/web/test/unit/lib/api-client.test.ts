@@ -83,6 +83,10 @@ describe('fetchHealth', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(fetchHealth('http://localhost:4000')).resolves.toEqual(body);
+    expect(fetchMock.mock.lastCall).toEqual([
+      expect.any(String),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    ]);
   });
 
   // Negative cases: a degraded dashboard is not a crashed page.

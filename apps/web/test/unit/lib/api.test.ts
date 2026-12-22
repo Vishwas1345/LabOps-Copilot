@@ -43,6 +43,18 @@ describe('apiRequest', () => {
       'content-type': 'application/json',
     });
     expect(init.cache).toBe('no-store');
+    // A POST the API may have committed is never cut short.
+    expect(init.signal).toBeUndefined();
+  });
+
+  // A hung API must fail a page read, not hold it open.
+  it('bounds a read with a timeout', async () => {
+    const fetchMock = respond(200, { data: { id: 'a' } });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await apiRequest('/api/x', schema);
+
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 
   it('sends no cookie header when signed out', async () => {
