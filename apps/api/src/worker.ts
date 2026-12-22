@@ -75,7 +75,12 @@ async function main() {
   const timer = setInterval(tick, RECONCILE_INTERVAL_MS);
 
   // Let the active job finish before exiting; BullMQ retries it if killed.
+  // Once only: one Ctrl+C under a dev runner can arrive twice. A failed step
+  // still exits rather than leaving a half-stopped process.
+  let stopping = false;
   const shutdown = (signal: NodeJS.Signals) => {
+    if (stopping) return;
+    stopping = true;
     void (async () => {
       log.info({ signal }, 'shutting down');
       clearInterval(timer);
@@ -83,8 +88,13 @@ async function main() {
       await closeQueues();
       await tracing.shutdown();
       await prisma.$disconnect();
-      process.exit(0);
-    })();
+    })().then(
+      () => process.exit(0),
+      (error: unknown) => {
+        log.error({ err: error }, 'shutdown failed');
+        process.exit(1);
+      },
+    );
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
