@@ -56,8 +56,10 @@ export function buildEvidencePack(
   let redactions = 0;
 
   const failures = kept.map((event): EvidenceFailure => {
+    // Messages are already redacted at ingest, so this counts every redacted
+    // value the pack carries, not only ones caught again here (always 0).
     const redacted = redactText(event.message);
-    redactions += countRedactions(redacted) - countRedactions(event.message);
+    redactions += countRedactions(redacted);
     if (redacted.length > MAX_MESSAGE_CHARS) truncatedMessages += 1;
     const lab = reasonByEvent.get(event.id);
     return {
