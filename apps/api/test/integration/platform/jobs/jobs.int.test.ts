@@ -124,6 +124,31 @@ describe('worker', () => {
     expect(row.generation).toBe(2);
     expect(row.status).toBe('succeeded');
   });
+
+  // Negative: a last attempt that fails must not bury work re-armed during it.
+  it('runs re-armed work when the last attempt fails', async () => {
+    let calls = 0;
+    let key = '';
+    startWorker(async () => {
+      calls += 1;
+      if (calls > MAX_ATTEMPTS) return;
+      if (calls === MAX_ATTEMPTS) {
+        await prisma.$transaction((tx) => recordJob(tx, 'correlate', key, { n: 2 }, undefined));
+      }
+      throw new Error('downstream exploded');
+    });
+
+    const record = await enqueue();
+    key = record.jobKey;
+    const row = await rowWhen(record.id, (s) => s === 'succeeded' || s === 'failed', 30_000);
+
+    expect(row.status).toBe('succeeded');
+    expect(row.generation).toBe(2);
+    expect(calls).toBe(MAX_ATTEMPTS + 1);
+    expect(
+      await prisma.auditEntry.count({ where: { action: 'job.failed', targetId: record.id } }),
+    ).toBe(0);
+  }, 40_000);
 });
 
 describe('reconcileJobs', () => {
