@@ -1,6 +1,7 @@
 // Sign-in and sign-out, each with its audit entry in the same transaction.
 
 import { randomBytes } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { writeAudit } from '../audit/audit.js';
 import { prisma } from '../../db.js';
 import type { GoogleFailure, GoogleIdentity } from './google.js';
@@ -56,6 +57,19 @@ export async function signIn(username: string, password: string): Promise<Signed
  * password if none exists.
  */
 export async function signInWithGoogle(identity: GoogleIdentity): Promise<SignedIn> {
+  try {
+    return await signInGoogleOnce(identity);
+  } catch (error) {
+    // Two first sign-ins for one account race to create the operator; the
+    // loser hits a unique key. Once the winner commits, a retry finds the link.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return signInGoogleOnce(identity);
+    }
+    throw error;
+  }
+}
+
+function signInGoogleOnce(identity: GoogleIdentity): Promise<SignedIn> {
   return prisma.$transaction(async (tx) => {
     const linked = await tx.operatorIdentity.findUnique({
       where: { provider_subject: { provider: 'google', subject: identity.subject } },

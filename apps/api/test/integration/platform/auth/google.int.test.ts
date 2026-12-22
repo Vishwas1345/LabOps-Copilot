@@ -8,6 +8,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../../../../src/app.js';
 import { prisma } from '../../../../src/db.js';
 import { loadConfig } from '../../../../src/platform/config/env.js';
+import { signInWithGoogle } from '../../../../src/platform/auth/service.js';
+import { untilBlocked } from '../../../fixtures/incident.fixture.js';
 
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
 const CLIENT_SECRET = 'google-client-secret-never-echoed-7c1d';
@@ -218,5 +220,31 @@ describe('Google sign-in', () => {
       payload: { username: ALLOWED, password: 'any-password-at-all' },
     });
     expect(response.statusCode).toBe(401);
+  });
+});
+
+// Negative: two first sign-ins for one account (two tabs) race to create the
+// operator; the one that loses the unique key must still sign in, not fail.
+describe('signInWithGoogle', () => {
+  it('signs in when another first sign-in creates the operator mid-way', async () => {
+    const identity = { subject: `google-${randomUUID()}`, email: `race-${randomUUID()}@example.test` };
+    let signIn: Promise<Awaited<ReturnType<typeof signInWithGoogle>>> | undefined;
+
+    try {
+      // The other sign-in, held uncommitted: this one cannot see its operator,
+      // so its own insert waits on the unique key until the other commits.
+      const winner = await prisma.$transaction(async (tx) => {
+        const operator = await tx.operator.create({ data: { username: identity.email } });
+        signIn = signInWithGoogle(identity);
+        await untilBlocked(1);
+        return operator;
+      });
+
+      expect((await signIn!).operator.id).toBe(winner.id);
+      expect(await prisma.operatorIdentity.count({ where: { subject: identity.subject } })).toBe(1);
+    } finally {
+      await signIn?.catch(() => undefined);
+      await prisma.operator.deleteMany({ where: { username: identity.email } });
+    }
   });
 });
