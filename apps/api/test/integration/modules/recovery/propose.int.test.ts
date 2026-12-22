@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../../../../src/app.js';
+import { untilBlocked } from '../../../fixtures/incident.fixture.js';
 import { signedInCookie } from '../../../fixtures/session.fixture.js';
 import { loadConfig } from '../../../../src/platform/config/env.js';
 import { prisma } from '../../../../src/db.js';
@@ -77,18 +78,6 @@ const propose = (incidentId: string, body: object) =>
 
 const statusOf = async (incidentId: string) =>
   (await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).status;
-
-/** Waits until `count` sessions in this database wait on a lock. */
-async function untilBlocked(count: number) {
-  const deadline = Date.now() + 10_000;
-  for (;;) {
-    const [{ waiting }] = await prisma.$queryRaw<[{ waiting: number }]>`
-      SELECT count(*)::int AS waiting FROM pg_stat_activity
-      WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-    if (waiting >= count || Date.now() > deadline) return;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-}
 
 const retry = (targetIds: string[]) => ({ actionType: 'RETRY_PROVISIONING', targetIds });
 

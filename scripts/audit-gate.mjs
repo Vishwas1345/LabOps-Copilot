@@ -81,12 +81,23 @@ function runAudit() {
     process.exit(1);
   }
 
+  let audit;
   try {
-    return JSON.parse(output);
+    audit = JSON.parse(output);
   } catch {
     console.error('audit-gate: could not parse npm audit output');
     process.exit(1);
   }
+
+  // A failed audit (registry down, no lockfile) still prints valid JSON, with
+  // an `error` and no `vulnerabilities`. Read as clean, it would pass the gate
+  // and let --update wipe the baseline.
+  if (audit.error || typeof audit.vulnerabilities !== 'object' || audit.vulnerabilities === null) {
+    const reason = audit.error?.summary ?? audit.error?.code ?? 'no vulnerabilities report';
+    console.error(`audit-gate: npm audit did not run: ${reason}`);
+    process.exit(1);
+  }
+  return audit;
 }
 
 function appendSummary(lines) {

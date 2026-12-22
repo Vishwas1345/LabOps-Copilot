@@ -68,7 +68,7 @@ export function registerEventStreamRoutes<Logger extends FastifyBaseLogger>(
       events.forEach((event, i) => write(message(event, i === events.length - 1 ? boundary : undefined)));
     };
 
-    let subscription: Awaited<ReturnType<FeedHub['subscribe']>>;
+    let subscription: Awaited<ReturnType<FeedHub['subscribe']>> | undefined;
     try {
       subscription = await hub.subscribe((batch) =>
         deliver(batch.events, batch.boundary, batch.truncated),
@@ -83,6 +83,9 @@ export function registerEventStreamRoutes<Logger extends FastifyBaseLogger>(
         );
       }
     } catch (error) {
+      // A failed replay still holds a subscription; without this the poller
+      // runs on for a client that is gone.
+      subscription?.unsubscribe();
       request.log.warn({ err: error }, 'live feed unavailable');
       out.end();
       return;
@@ -93,10 +96,18 @@ export function registerEventStreamRoutes<Logger extends FastifyBaseLogger>(
     // Heartbeat, and the session re-checked on it: a revoked or expired
     // session ends the stream instead of watching forever.
     const heartbeat = setInterval(() => {
-      void findSessionOperator(token).then((operator) => {
-        if (operator) write(': heartbeat\n\n');
-        else out.end();
-      });
+      // A failed read skips this beat; only a session read as revoked ends the
+      // stream. Ending it here would send the browser to a reconnect that fails
+      // for the same reason, and a refused EventSource never retries.
+      void findSessionOperator(token).then(
+        (operator) => {
+          if (operator) write(': heartbeat\n\n');
+          else out.end();
+        },
+        (error: unknown) => {
+          request.log.warn({ err: error }, 'live feed heartbeat could not read the session; skipped');
+        },
+      );
     }, options.heartbeatMs);
 
     request.raw.on('close', () => {

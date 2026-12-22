@@ -1,11 +1,29 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../../../../src/app.js';
 import { writeAudit } from '../../../../src/platform/audit/audit.js';
 import { signedInCookie } from '../../../fixtures/session.fixture.js';
 import { loadConfig } from '../../../../src/platform/config/env.js';
 import { prisma } from '../../../../src/db.js';
 import { currentBoundary, readFeed } from '../../../../src/platform/events-stream/feed.js';
+import type * as Feed from '../../../../src/platform/events-stream/feed.js';
+import type * as Session from '../../../../src/platform/auth/session.js';
+import { findSessionOperator } from '../../../../src/platform/auth/session.js';
+
+// The real session read, wrapped so one test can make it fail. Not a spy on
+// the Prisma delegate: restoring a spy there leaves the method undefined.
+vi.mock('../../../../src/platform/auth/session.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof Session>();
+  return { ...actual, findSessionOperator: vi.fn(actual.findSessionOperator) };
+});
+vi.mock('../../../../src/platform/events-stream/feed.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof Feed>();
+  return {
+    ...actual,
+    currentBoundary: vi.fn(actual.currentBoundary),
+    readFeed: vi.fn(actual.readFeed),
+  };
+});
 
 const app = await buildApp({
   config: { ...loadConfig(), DEMO_ENABLED: false },
@@ -177,6 +195,49 @@ describe('GET /api/events/stream', () => {
     const { ended } = await readStream({ cookie }, () => false, 3_000);
 
     expect(ended).toBe(true);
+  });
+
+  // Negative: a heartbeat that cannot read the session skips that beat. The
+  // rejection must not kill the API, and the stream must outlive the outage.
+  it('keeps the stream through a failed heartbeat read', async () => {
+    const { cookie } = await signedInCookie();
+    const session = vi.mocked(findSessionOperator);
+    const real = session.getMockImplementation()!;
+    const outage = () => Promise.reject(new Error('database unavailable'));
+    // The guard's read succeeds, the next two heartbeats fail, then reads recover.
+    session.mockImplementationOnce(real).mockImplementationOnce(outage).mockImplementationOnce(outage);
+
+    try {
+      const { ended, text } = await readStream({ cookie }, (t) => t.includes(': heartbeat'), 3_000);
+      expect(ended).toBe(false);
+      expect(text).toContain(': heartbeat');
+    } finally {
+      session.mockImplementation(real);
+    }
+  });
+
+  // Negative: a failed replay must release its subscription, or the poller
+  // keeps querying the database for a client that is gone.
+  it('stops polling when a replay read fails', async () => {
+    const { cookie } = await signedInCookie();
+    const feed = vi.mocked(readFeed);
+    const real = feed.getMockImplementation()!;
+    // Only the replay asks for replayLimit + 1 rows; the poller asks for more.
+    feed.mockImplementation((from, to, limit) =>
+      limit === 3 ? Promise.reject(new Error('database unavailable')) : real(from, to, limit),
+    );
+
+    try {
+      const { ended } = await readStream({ cookie, 'last-event-id': '1' }, () => false, 3_000);
+      expect(ended).toBe(true);
+    } finally {
+      feed.mockImplementation(real);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    vi.mocked(currentBoundary).mockClear();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(currentBoundary).not.toHaveBeenCalled();
   });
 
   it('keeps serving other clients after one disconnects', async () => {
