@@ -7,7 +7,7 @@ laid out. The project overview is the [README](../../README.md).
 
 ### Prerequisites
 
-- Node.js 22 (`.nvmrc`)
+- Node.js 22.22.2 or later (`.nvmrc`; the web tests' jsdom needs it)
 - npm 10+
 - Docker (for PostgreSQL and Redis)
 
