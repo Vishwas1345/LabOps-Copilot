@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { StatusBadge } from '@/components/status-badge';
+import { SubmitButton } from '@/components/submit-button';
 
 const refresh = vi.fn();
 let pathname = '/';
@@ -58,6 +59,63 @@ describe('StatusBadge', () => {
 
     expect(html).toContain('manual review');
     expect(html).toContain('bg-danger-bg');
+  });
+});
+
+describe('SubmitButton', () => {
+  // Negative: a second click while the decision is in flight must not submit.
+  it('is disabled while its form action runs', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { act } = await import('react');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const action = vi.fn(() => new Promise<void>(() => {}));
+    await act(async () =>
+      root.render(
+        <form action={action}>
+          <SubmitButton>Approve</SubmitButton>
+        </form>,
+      ),
+    );
+    const button = container.querySelector('button')!;
+    expect(button.disabled).toBe(false);
+
+    await act(async () => button.click());
+
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(button.disabled).toBe(true);
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  // Negative: Reject must not go out while an Approve is in flight.
+  it('disables every decision in the form while one is pending', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { act } = await import('react');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const approve = vi.fn(() => new Promise<void>(() => {}));
+    const reject = vi.fn();
+    await act(async () =>
+      root.render(
+        <form>
+          <SubmitButton formAction={reject}>Reject</SubmitButton>
+          <SubmitButton formAction={approve}>Approve</SubmitButton>
+        </form>,
+      ),
+    );
+    const [rejectButton, approveButton] = container.querySelectorAll('button');
+
+    await act(async () => approveButton.click());
+
+    expect(approve).toHaveBeenCalledTimes(1);
+    expect(rejectButton.disabled).toBe(true);
+    await act(async () => rejectButton.click());
+    expect(reject).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+    container.remove();
   });
 });
 
