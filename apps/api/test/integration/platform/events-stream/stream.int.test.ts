@@ -250,4 +250,57 @@ describe('GET /api/events/stream', () => {
 
     expect(text).toContain(marker);
   });
+
+  // Negative: an open stream never finishes on its own, so shutdown must end
+  // it; otherwise close() waits forever and the process is killed mid-flush.
+  it('ends open streams so the app can close', async () => {
+    const own = await buildApp({ config: { ...loadConfig(), DEMO_ENABLED: false } });
+    await own.listen({ port: 0, host: '127.0.0.1' });
+    const port = (own.server.address() as { port: number }).port;
+    const { cookie } = await signedInCookie();
+    const response = await fetch(`http://127.0.0.1:${port}/api/events/stream`, { headers: { cookie } });
+    const reader = response.body!.getReader();
+    await reader.read();
+
+    const closed = await Promise.race([
+      own.close().then(() => true),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), 5_000)),
+    ]);
+
+    expect(closed).toBe(true);
+    for (;;) if ((await reader.read()).done) break;
+  });
+
+  // Negative: a stream still in the session guard when shutdown starts opens
+  // after the open ones were ended; it must not hold close() open either.
+  it('ends a stream that opens while the app is closing', async () => {
+    const own = await buildApp({ config: { ...loadConfig(), DEMO_ENABLED: false } });
+    await own.listen({ port: 0, host: '127.0.0.1' });
+    const port = (own.server.address() as { port: number }).port;
+    const { cookie } = await signedInCookie();
+    const session = vi.mocked(findSessionOperator);
+    const real = session.getMockImplementation()!;
+    let release!: () => void;
+    const guardHeld = new Promise<void>((resolve) => (release = resolve));
+    let inGuard!: () => void;
+    const reachedGuard = new Promise<void>((resolve) => (inGuard = resolve));
+    session.mockImplementationOnce(async (token) => {
+      inGuard();
+      await guardHeld;
+      return real(token);
+    });
+    const response = fetch(`http://127.0.0.1:${port}/api/events/stream`, { headers: { cookie } });
+    await reachedGuard;
+
+    const closing = own.close().then(() => true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    const closed = await Promise.race([
+      closing,
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), 5_000)),
+    ]);
+
+    expect(closed).toBe(true);
+    await (await response).body?.cancel();
+  });
 });

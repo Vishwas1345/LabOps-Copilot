@@ -40,6 +40,15 @@ export function registerEventStreamRoutes<Logger extends FastifyBaseLogger>(
 ): void {
   const options = { ...DEFAULTS, ...overrides };
   const hub = new FeedHub(options.pollMs);
+  // A stream never finishes on its own, so close() would wait on it forever:
+  // end every open one first, then the server can drain and shut down.
+  // `closing` covers a request still in the session guard when this runs.
+  const open = new Set<RawReplyDefaultExpression>();
+  let closing = false;
+  app.addHook('preClose', async () => {
+    closing = true;
+    for (const out of open) out.end();
+  });
   app.addHook('onClose', async () => hub.stop());
 
   // Behind the session guard (deny by default), like every non-public route.
@@ -56,6 +65,8 @@ export function registerEventStreamRoutes<Logger extends FastifyBaseLogger>(
       connection: 'keep-alive',
       'x-accel-buffering': 'no',
     });
+    if (closing) return void out.end();
+    open.add(out);
     const write = (chunk: string) => {
       if (!out.writableEnded) out.write(chunk);
     };
@@ -87,6 +98,7 @@ export function registerEventStreamRoutes<Logger extends FastifyBaseLogger>(
       // runs on for a client that is gone.
       subscription?.unsubscribe();
       request.log.warn({ err: error }, 'live feed unavailable');
+      open.delete(out);
       out.end();
       return;
     }
@@ -111,6 +123,7 @@ export function registerEventStreamRoutes<Logger extends FastifyBaseLogger>(
     }, options.heartbeatMs);
 
     request.raw.on('close', () => {
+      open.delete(out);
       clearInterval(heartbeat);
       subscription.unsubscribe();
     });
