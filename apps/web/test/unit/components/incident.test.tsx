@@ -44,6 +44,15 @@ describe('FlowStepper', () => {
     }
     expect(html).toContain(': not started. ');
   });
+
+  // Negative: reduced motion must stop the in-progress spinner too.
+  it('stops the spinner under reduced motion', () => {
+    const steps = flowSteps(undefined, undefined).map((step, index) =>
+      index === 0 ? { ...step, state: 'active' as const } : step,
+    );
+    const html = renderToStaticMarkup(<FlowStepper steps={steps} />);
+    expect(html).toContain('animate-spin motion-reduce:animate-none');
+  });
 });
 
 describe('ExpiryCountdown', () => {

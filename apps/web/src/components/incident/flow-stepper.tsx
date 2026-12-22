@@ -49,7 +49,10 @@ export function FlowStepper({ steps }: { steps: FlowStep[] }) {
                 <span aria-hidden className="animate-ping-soft absolute inset-0 rounded-full bg-info/30" />
               )}
               <span className={cn('relative flex size-8 items-center justify-center rounded-full border-2', MARKER[step.state])}>
-                <Icon className={cn('size-4', step.state === 'active' && 'animate-spin')} strokeWidth={2.5} />
+                <Icon
+                  className={cn('size-4', step.state === 'active' && 'animate-spin motion-reduce:animate-none')}
+                  strokeWidth={2.5}
+                />
               </span>
             </span>
             <span className="min-w-0">
