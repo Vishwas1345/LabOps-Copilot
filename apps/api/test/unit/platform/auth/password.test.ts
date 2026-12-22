@@ -29,6 +29,10 @@ describe('password hashing', () => {
     ['missing parts', 'scrypt$32768$8$1$c2FsdA'],
     ['short hash', 'scrypt$32768$8$1$c2FsdA$c2hvcnQ'],
     ['bad cost', 'scrypt$abc$8$1$c2FsdA$c2hvcnQ'],
+    // Well-formed, but costs scrypt itself refuses: N not a power of two, and
+    // N past the memory cap.
+    ['cost scrypt rejects', 'scrypt$3$8$1$c2FsdA$eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eA'],
+    ['cost over the memory cap', 'scrypt$1073741824$8$1$c2FsdA$eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eA'],
   ])('rejects a malformed stored hash (%s)', async (_label, stored) => {
     expect(await verifyPassword('anything', stored)).toBe(false);
   });

@@ -39,6 +39,12 @@ export async function verifyPassword(password: string, stored: string): Promise<
   }
   const expected = Buffer.from(hash, 'base64url');
   if (expected.length !== KEY_LENGTH) return false;
-  const actual = await derive(password, Buffer.from(salt, 'base64url'), cost);
-  return timingSafeEqual(actual, expected);
+  // scrypt refuses some well-formed costs (N not a power of two, over maxmem);
+  // that is a malformed hash too, so it fails closed rather than as a 500.
+  // Any other failure is a real fault and still surfaces.
+  const actual = await derive(password, Buffer.from(salt, 'base64url'), cost).catch((error: unknown) => {
+    if ((error as { code?: string }).code === 'ERR_CRYPTO_INVALID_SCRYPT_PARAMS') return null;
+    throw error;
+  });
+  return actual !== null && timingSafeEqual(actual, expected);
 }
