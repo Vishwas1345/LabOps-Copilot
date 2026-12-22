@@ -70,10 +70,14 @@ export async function runJob(
 
     if (finalAttempt) {
       await prisma.$transaction(async (tx) => {
-        await tx.jobExecution.update({
-          where: { id: row.id },
+        // Same guard as success: if newer work re-armed the row while we ran,
+        // it stays queued for that work and is redispatched once this job is
+        // gone (see the worker's 'failed' listener).
+        const { count } = await tx.jobExecution.updateMany({
+          where: { id: row.id, generation: row.generation },
           data: { status: 'failed', finishedAt: new Date(), errorSummary: summary },
         });
+        if (count === 0) return;
         await writeAudit(tx, {
           actor: WORKER,
           action: 'job.failed',
@@ -95,7 +99,7 @@ export async function runJob(
   }
 }
 
-/** After a run completes: if the row was re-armed meanwhile, run it again. */
+/** After a run completes or fails: if the row was re-armed meanwhile, run it again. */
 export async function redispatchIfRearmed(message: JobMessage): Promise<void> {
   const row = await prisma.jobExecution.findUnique({ where: { id: message.jobExecutionId } });
   if (row && row.status === 'queued' && row.generation > message.generation) {

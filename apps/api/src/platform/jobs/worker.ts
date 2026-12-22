@@ -22,5 +22,13 @@ export function createWorker(
       log.error({ err: error, jobId: job.id }, 'redispatch after completion failed'),
     );
   });
+  // A failed attempt with retries left is still in Redis, so the send is a
+  // no-op; after the last one the job is removed and the re-armed work runs.
+  worker.on('failed', (job) => {
+    if (!job) return;
+    redispatchIfRearmed(job.data).catch((error: unknown) =>
+      log.error({ err: error, jobId: job.id }, 'redispatch after failure failed'),
+    );
+  });
   return worker;
 }
