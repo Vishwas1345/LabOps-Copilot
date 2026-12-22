@@ -3,7 +3,7 @@
 // deltas belong to this run.
 
 import { randomUUID } from 'node:crypto';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../../../../src/app.js';
 import { signedInCookie } from '../../../fixtures/session.fixture.js';
 import { loadConfig } from '../../../../src/platform/config/env.js';
@@ -225,6 +225,49 @@ describe('GET /api/metrics', () => {
     expect(series.bucketMs).toBeNull();
     expect(series.buckets).toEqual([]);
     expect(Object.values(series.totals).every((count) => count === 0)).toBe(true);
+  });
+
+  // Negative: a failure ingested between the range and bucket queries, outside
+  // the range, must not crash the timeline.
+  it('ignores a failure that lands outside the range mid-read', async () => {
+    const { failureSeries } = await import('../../../../src/modules/events/stats.js');
+    const since = new Date(Date.now() - 60 * 60_000);
+    const before = await failureSeries(since);
+    // Uses the scenario the first test ingested, like the rest of this file.
+    const sample = await prisma.operationalEvent.findFirstOrThrow({
+      where: { type: 'provision_failed', labId: { in: labIds } },
+    });
+    const late = `late-${randomUUID()}`;
+    const queryRaw = prisma.$queryRaw.bind(prisma);
+    let calls = 0;
+    // Cast: $queryRaw is typed to return a PrismaPromise; failureSeries only awaits it.
+    const insertAfterFirst = (async (...args: Parameters<typeof queryRaw>) => {
+      const result = await queryRaw(...args);
+      calls += 1;
+      if (calls > 1) return result;
+      await prisma.operationalEvent.create({
+        data: {
+          labId: sample.labId,
+          type: 'provision_failed',
+          errorCategory: sample.errorCategory,
+          message: 'late arrival',
+          source: sample.source,
+          occurredAt: new Date('2099-01-01T00:00:00.000Z'),
+          deduplicationKey: late,
+        },
+      });
+      return result;
+    }) as typeof prisma.$queryRaw;
+    const spy = vi.spyOn(prisma, '$queryRaw').mockImplementation(insertAfterFirst);
+
+    try {
+      const series = await failureSeries(since);
+      expect(series.bucketMs).toBe(before.bucketMs);
+      expect(series.buckets).toEqual(before.buckets);
+    } finally {
+      spy.mockRestore();
+      await prisma.operationalEvent.delete({ where: { deduplicationKey: late } });
+    }
   });
 
   it.each(['?hours=0', '?hours=169', '?hours=abc', '?since=2020'])(
