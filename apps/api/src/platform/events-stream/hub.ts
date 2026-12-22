@@ -28,7 +28,12 @@ export class FeedHub {
 
   /** Subscribes and returns the boundary live delivery starts from. */
   async subscribe(subscriber: Subscriber): Promise<{ boundary: string; unsubscribe: () => void }> {
-    if (this.boundary === null) this.boundary = await currentBoundary();
+    if (this.boundary === null) {
+      const start = await currentBoundary();
+      // Another first subscriber may have set it during the await; keep that
+      // one, so every subscriber starts where the hub actually polls from.
+      this.boundary ??= start;
+    }
     this.subscribers.add(subscriber);
     this.timer ??= setInterval(() => void this.poll(), this.intervalMs);
     return { boundary: this.boundary, unsubscribe: () => this.remove(subscriber) };
@@ -53,10 +58,14 @@ export class FeedHub {
     // One poll at a time: a slow query must not overlap the next tick.
     if (this.polling || this.boundary === null) return;
     this.polling = true;
+    const from = this.boundary;
     try {
       const to = await currentBoundary();
-      if (to === this.boundary) return;
-      const events = await readFeed(this.boundary, to, MAX_BATCH + 1);
+      if (to === from) return;
+      const events = await readFeed(from, to, MAX_BATCH + 1);
+      // Stopped (and maybe restarted) while reading: this batch belongs to the
+      // old viewers, and its boundary must not overwrite the new start.
+      if (this.boundary !== from) return;
       // A burst too large for one batch still moves to the boundary, and
       // says so: the stream tells clients to reload rather than miss events.
       const batch = {
