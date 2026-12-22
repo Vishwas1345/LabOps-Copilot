@@ -19,7 +19,7 @@ operational reference.
 | `redis` 7 | 6379 (host port overridable) | Queue transport; never the source of truth | Exists |
 | `migrate` (one-shot) | none | Applies Prisma migrations, seeds the demo operator, then exits; api starts only after it succeeds | Exists |
 
-Runtime: Node.js 22 (`.nvmrc`), npm workspaces (`apps/api`, `apps/web`).
+Runtime: Node.js 22.22.2 or later (`.nvmrc`), npm workspaces (`apps/api`, `apps/web`).
 
 The live Render deploy differs: one container runs the api, worker and web as
 three processes; the API binds `127.0.0.1:4000` (unreachable from outside), the
