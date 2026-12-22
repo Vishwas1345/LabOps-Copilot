@@ -79,7 +79,7 @@ describe('GET /api/audit', () => {
   });
 
   // Negative: a cursor that is not a seq never reaches BigInt().
-  it.each(['abc', '-1', '1e9', '99999999999999999999'])('rejects cursor %p', async (cursor) => {
+  it.each(['abc', '-1', '1e9', '99999999999999999999', '9999999999999999999'])('rejects cursor %p', async (cursor) => {
     expect((await get(`/api/audit?cursor=${cursor}`)).status).toBe(400);
   });
 });
