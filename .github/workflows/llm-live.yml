@@ -56,9 +56,12 @@ jobs:
 
       - name: Require the key
         # Dispatched deliberately, so a missing secret is a configuration
-        # mistake worth failing on rather than silently skipping.
+        # mistake worth failing on rather than silently skipping. Read from env:
+        # an inline expression is pasted into the script text before it runs.
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          if [ -z "${{ secrets.GEMINI_API_KEY }}" ]; then
+          if [ -z "$GEMINI_API_KEY" ]; then
             echo "::error::GEMINI_API_KEY secret is not set on this repository"
             exit 1
           fi
