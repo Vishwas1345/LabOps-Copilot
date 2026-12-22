@@ -43,6 +43,15 @@ describe('GET /auth/google/start', () => {
 
     expect(location(response)).toBe('http://localhost:3000/login?error=google_unavailable');
   });
+
+  // Negative: a non-JSON 200 (a proxy page, say) is unavailable, not a 500.
+  it('treats a non-JSON reply as unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>', { status: 200 })));
+
+    const response = await start(new Request('http://localhost:3000/auth/google/start'));
+
+    expect(location(response)).toBe('http://localhost:3000/login?error=google_unavailable');
+  });
 });
 
 describe('GET /auth/google/callback', () => {
@@ -86,6 +95,21 @@ describe('GET /auth/google/callback', () => {
 
     expect(location(response)).toBe('http://localhost:3000/login?error=google_failed');
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(setCookies(response)).not.toContain('labops_session');
+  });
+
+  it('fails a non-JSON reply without signing in', async () => {
+    flowCookie = encodeFlow(flow);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('<html>', { status: 200, headers: { 'set-cookie': 'labops_session=tok; Path=/' } }),
+      ),
+    );
+
+    const response = await callback(callbackUrl({ code: 'c', state: flow.state }));
+
+    expect(location(response)).toBe('http://localhost:3000/login?error=google_failed');
     expect(setCookies(response)).not.toContain('labops_session');
   });
 

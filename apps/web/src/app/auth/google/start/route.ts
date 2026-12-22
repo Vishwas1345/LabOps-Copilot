@@ -29,7 +29,7 @@ export async function GET(request: Request): Promise<Response> {
     body: JSON.stringify({ state: flow.state, codeChallenge: codeChallenge(flow.codeVerifier), nonce: flow.nonce }),
     cache: 'no-store',
   }).catch(() => null);
-  const parsed = response?.ok ? authorizationSchema.safeParse(await response.json()) : null;
+  const parsed = response?.ok ? authorizationSchema.safeParse(await response.json().catch(() => null)) : null;
   if (!parsed?.success) {
     return NextResponse.redirect(new URL('/login?error=google_unavailable', request.url));
   }
