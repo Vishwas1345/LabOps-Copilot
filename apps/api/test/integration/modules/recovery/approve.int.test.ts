@@ -73,6 +73,19 @@ describe('POST /api/recovery-actions/:id/approve', () => {
     ).toBe(1);
   });
 
+  // Negative: repeat approvals queue on the action's row lock; the one holding
+  // it must not need a second connection, or a full pool deadlocks.
+  it('answers many simultaneous repeat approvals without starving the pool', async () => {
+    const { recoveryActionId } = await pending();
+    expect((await decide(recoveryActionId!, 'approve')).statusCode).toBe(202);
+
+    const repeats = await Promise.all(
+      Array.from({ length: 40 }, () => decide(recoveryActionId!, 'approve')),
+    );
+
+    expect(repeats.map((r) => r.statusCode)).toEqual(Array(40).fill(200));
+  }, 30_000);
+
   // Negative: a click after the window has passed loses, even before the sweep.
   it('expires a late approval and sends the incident to manual review', async () => {
     const { recoveryActionId, incidentId } = await pending();

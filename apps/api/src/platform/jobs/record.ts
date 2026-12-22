@@ -63,8 +63,15 @@ export async function dispatchJob(record: JobRecord): Promise<void> {
   );
 }
 
-/** The job row id behind a key, so callers can report a job without reading the table. */
-export async function jobIdForKey(jobKey: string): Promise<string | null> {
-  const row = await prisma.jobExecution.findUnique({ where: { jobKey }, select: { id: true } });
+/**
+ * The job row id behind a key, so callers can report a job without reading the
+ * table. Inside a transaction pass its client: a second connection taken while
+ * the transaction holds a lock can starve the pool.
+ */
+export async function jobIdForKey(
+  jobKey: string,
+  client: Prisma.TransactionClient = prisma,
+): Promise<string | null> {
+  const row = await client.jobExecution.findUnique({ where: { jobKey }, select: { id: true } });
   return row?.id ?? null;
 }

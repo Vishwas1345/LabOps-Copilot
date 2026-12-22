@@ -89,7 +89,7 @@ export async function approveAction(recoveryActionId: string, actor: Actor): Pro
   const outcome = await prisma.$transaction(async (tx) => {
     const action = await lockAction(tx, recoveryActionId);
     if (action.approvedAt) {
-      const jobId = await jobIdForKey(executeJobKey(action.id));
+      const jobId = await jobIdForKey(executeJobKey(action.id), tx);
       if (jobId) return { kind: 'existing' as const, jobId };
     }
     if (action.status !== 'awaiting_approval') {
