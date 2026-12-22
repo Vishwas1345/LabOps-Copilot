@@ -91,6 +91,7 @@ describe('loadConfig', () => {
     ['https://gemini.example.com/v1beta'],
     ['http://localhost:8080/v1beta'],
     ['http://127.0.0.1:11434/v1beta'],
+    ['http://[::1]:11434/v1beta'],
   ])('accepts the base url %s', (base) => {
     expect(loadConfig({ ...VALID, LLM_BASE_URL: base }).LLM_BASE_URL).toBe(base);
   });
