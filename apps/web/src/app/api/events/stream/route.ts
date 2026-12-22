@@ -24,7 +24,9 @@ export async function GET(request: Request): Promise<Response> {
     // Closing the browser tab closes the upstream connection too.
     signal: request.signal,
     cache: 'no-store',
-  });
+  }).catch(() => null);
+  // An unreachable API is a 502 here, not an unhandled throw.
+  if (!upstream) return new Response(null, { status: 502 });
   if (!upstream.ok || !upstream.body) return new Response(null, { status: upstream.status });
 
   return new Response(upstream.body, {
