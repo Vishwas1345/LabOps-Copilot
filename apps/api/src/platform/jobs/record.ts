@@ -32,6 +32,9 @@ export async function recordJob(
       payload,
       traceparent,
       errorSummary: null,
+      // New work gets a fresh budget: the reconciler fails a lost row on its
+      // attempt count, and earlier generations' runs must not use it up.
+      attempts: 0,
       generation: { increment: 1 },
     },
     select: { id: true, jobKey: true, generation: true },

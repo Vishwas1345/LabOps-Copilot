@@ -214,6 +214,25 @@ describe('reconcileJobs', () => {
     ).toBe(0);
   });
 
+  // Negative: earlier runs of a key must not spend the attempts of new work.
+  it('resends lost re-armed work even after earlier runs used the attempts', async () => {
+    const key = `rearmed-${randomUUID()}`;
+    const first = await prisma.$transaction((tx) => recordJob(tx, 'correlate', key, {}, undefined));
+    await prisma.jobExecution.update({ where: { id: first.id }, data: { attempts: MAX_ATTEMPTS } });
+    await prisma.$transaction((tx) => recordJob(tx, 'correlate', key, { n: 2 }, undefined));
+    await prisma.$executeRaw`UPDATE "JobExecution" SET "updatedAt" = now() - interval '1 hour'
+      WHERE id = ${first.id}`;
+
+    await reconcileJobs();
+
+    const after = await prisma.jobExecution.findUniqueOrThrow({ where: { id: first.id } });
+    expect(after.status).toBe('queued');
+    expect(await getQueue('correlate').getJob(key)).toBeDefined();
+    expect(
+      await prisma.auditEntry.count({ where: { action: 'job.failed', targetId: first.id } }),
+    ).toBe(0);
+  });
+
   it('leaves a fresh row alone, even with no Redis job yet', async () => {
     const row = await prisma.jobExecution.create({
       data: { queue: 'correlate', jobKey: `fresh-${randomUUID()}`, payload: {} },
