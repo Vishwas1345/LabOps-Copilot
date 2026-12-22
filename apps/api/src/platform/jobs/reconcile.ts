@@ -31,12 +31,16 @@ export async function reconcileJobs(
     // A live job (waiting, delayed or active) is BullMQ's to manage.
     if (await getQueue(queue).getJob(row.jobKey)) continue;
 
+    // Compare-and-set on updatedAt: a row that changed since the sweep read
+    // it (the job finished, or another tick got there first) is left alone.
+    const unchanged = { id: row.id, updatedAt: row.updatedAt };
     if (row.attempts >= MAX_ATTEMPTS) {
-      await prisma.$transaction(async (tx) => {
-        await tx.jobExecution.update({
-          where: { id: row.id },
+      const settled = await prisma.$transaction(async (tx) => {
+        const { count } = await tx.jobExecution.updateMany({
+          where: unchanged,
           data: { status: 'failed', finishedAt: now, errorSummary: 'lost; attempts exhausted' },
         });
+        if (count === 0) return false;
         await writeAudit(tx, {
           actor: { type: 'worker', id: 'reconciler' },
           action: 'job.failed',
@@ -46,10 +50,15 @@ export async function reconcileJobs(
           metadata: { queue, reason: 'lost after max attempts' },
         });
         await onExhausted[queue]?.(row.payload, tx);
+        return true;
       });
-      failed += 1;
+      if (settled) failed += 1;
     } else {
-      await prisma.jobExecution.update({ where: { id: row.id }, data: { status: 'queued' } });
+      const { count } = await prisma.jobExecution.updateMany({
+        where: unchanged,
+        data: { status: 'queued' },
+      });
+      if (count === 0) continue;
       await dispatchJob({ id: row.id, queue, jobKey: row.jobKey, generation: row.generation });
       redispatched += 1;
     }
