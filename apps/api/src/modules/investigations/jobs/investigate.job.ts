@@ -204,6 +204,14 @@ async function settleExhausted(raw: unknown, tx: Prisma.TransactionClient): Prom
     data: { status: 'error', failure: 'JOB_EXHAUSTED', completedAt: new Date() },
   });
   if (!investigation || count === 0) return;
+  await writeAudit(tx, {
+    actor: WORKER,
+    action: 'investigation.failed',
+    targetType: 'investigation',
+    targetId: parsed.data.investigationId,
+    outcome: 'JOB_EXHAUSTED',
+    metadata: { incidentId: investigation.incidentId },
+  });
   try {
     await transitionIncident(tx, investigation.incidentId, 'manual_review', WORKER, {
       reason: 'investigation job exhausted its retries',

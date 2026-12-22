@@ -441,6 +441,11 @@ describe('exhausted investigate jobs', () => {
     });
     expect(investigation).toMatchObject({ status: 'error', failure: 'JOB_EXHAUSTED' });
     expect(await statusOf(incidentId)).toBe('manual_review');
+    // Every state change is audited, exhaustion included.
+    const audit = await prisma.auditEntry.findFirst({
+      where: { action: 'investigation.failed', targetId: investigationId },
+    });
+    expect(audit?.outcome).toBe('JOB_EXHAUSTED');
   });
 });
 

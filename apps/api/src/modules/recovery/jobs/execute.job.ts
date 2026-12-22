@@ -220,6 +220,14 @@ async function settleExhausted(raw: unknown, tx: Prisma.TransactionClient): Prom
     where: { id: action.id },
     data: { status: 'failed', verificationResult: { passed: false, reason: 'job exhausted' } },
   });
+  await writeAudit(tx, {
+    actor: WORKER,
+    action: 'recovery.failed',
+    targetType: 'recovery_action',
+    targetId: action.id,
+    outcome: 'failed',
+    metadata: { incidentId: action.incidentId, reason: 'job exhausted' },
+  });
   const statuses = await labStatusesOf(tx, action.targetIds);
   for (const [labId, status] of statuses) {
     if (status === 'recovering') {
