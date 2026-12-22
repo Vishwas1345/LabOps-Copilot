@@ -44,12 +44,17 @@ const zeros = () =>
  */
 export async function failureSeries(since: Date): Promise<FailureSeries> {
   const window = Prisma.sql`type = 'provision_failed' AND "receivedAt" >= (${since} AT TIME ZONE 'UTC')`;
-  const [range] = await prisma.$queryRaw<[{ first: number | null; last: number | null }]>`
+  const [range] = await prisma.$queryRaw<
+    [{ first: number | null; last: number | null; firstAt: Date | null; lastAt: Date | null }]
+  >`
     SELECT EXTRACT(EPOCH FROM min("occurredAt"))::float8 * 1000 AS first,
-           EXTRACT(EPOCH FROM max("occurredAt"))::float8 * 1000 AS last
+           EXTRACT(EPOCH FROM max("occurredAt"))::float8 * 1000 AS last,
+           min("occurredAt") AS "firstAt", max("occurredAt") AS "lastAt"
     FROM "OperationalEvent" WHERE ${window}`;
   const totals = zeros();
-  if (range.first === null || range.last === null) return { bucketMs: null, buckets: [], totals };
+  if (range.first === null || range.last === null || !range.firstAt || !range.lastAt) {
+    return { bucketMs: null, buckets: [], totals };
+  }
 
   const width = bucketWidth(range.last - range.first);
   const firstBucket = Math.floor(range.first / width);
@@ -58,6 +63,10 @@ export async function failureSeries(since: Date): Promise<FailureSeries> {
            "errorCategory"::text AS category,
            count(*)::int AS count
     FROM "OperationalEvent" WHERE ${window}
+      -- The buckets were sized for this range; a failure that arrived since
+      -- the first query and falls outside it has no bucket.
+      AND "occurredAt" BETWEEN (${range.firstAt} AT TIME ZONE 'UTC')
+                           AND (${range.lastAt} AT TIME ZONE 'UTC')
     GROUP BY 1, 2`;
 
   const buckets = Array.from({ length: Math.floor(range.last / width) - firstBucket + 1 }, (_, i) => ({
