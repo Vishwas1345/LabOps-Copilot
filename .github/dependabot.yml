@@ -1,0 +1,18 @@
+# Actions are pinned to commit SHAs, which never move on their own; this keeps
+# the pins (and the npm lockfile) current through reviewed pull requests.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # One lockfile at the root covers both workspaces. Majors (prisma 7, next 16,
+  # ...) change the fixed stack in CLAUDE.md section 2, so they are done by hand.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
