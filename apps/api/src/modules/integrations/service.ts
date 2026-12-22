@@ -2,7 +2,7 @@
 // the way in and opened only for an adapter's testConnection, and the state is
 // derived from what the adapter reported, never chosen.
 
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type { Actor } from '../../platform/audit/audit.js';
 import { writeAudit } from '../../platform/audit/audit.js';
 import { prisma } from '../../db.js';
@@ -124,6 +124,12 @@ export async function saveConnection(
       },
       update: {
         displayName: body.displayName,
+        // A new credential voids the old verdict: what testing the previous one
+        // found (an error, or event types and a success time) says nothing
+        // about this one. The row reads as freshly created until it is tested.
+        state,
+        supportedEventTypes: Prisma.DbNull,
+        lastSuccessfulTestAt: null,
         encryptedCredentials: sealedBytes,
         keyVersion: 1,
         updatedBy: actor.id,
