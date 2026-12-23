@@ -66,6 +66,11 @@ jobs:
             exit 1
           fi
 
+      # Typecheck and the typed lint rules read Prisma's types; without a
+      # generated client every prisma call is `any`.
+      - name: Generate Prisma client
+        run: npm run prisma:generate -w @labops/api
+
       - name: Type check and lint
         run: |
           npm run typecheck -w @labops/api
