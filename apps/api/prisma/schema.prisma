@@ -157,6 +157,8 @@ model OperationalEvent {
   anchoredIncidents Incident[]
   incidentLabs      IncidentLab[]
 
+  // Correlation loads every failure in its window: by type, over time.
+  @@index([type, occurredAt])
   // Correlation reads by lab, by category and by dependency, each over time.
   @@index([labId, occurredAt])
   @@index([errorCategory, occurredAt])
@@ -214,6 +216,8 @@ model Incident {
   recoveryActions   RecoveryAction[]
 
   @@index([status, createdAt(sort: Desc)])
+  // The incident list with no status filter: its newest-first sort and cursor.
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
   // Correlation finds open incidents by the failures it loaded.
   @@index([anchorEventId])
 }
