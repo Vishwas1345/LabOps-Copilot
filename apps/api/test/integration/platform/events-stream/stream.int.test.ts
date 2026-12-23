@@ -184,16 +184,15 @@ describe('GET /api/events/stream', () => {
   // Negative: signing out must end an open stream, not leave it watching.
   it('ends the stream when its session is revoked', async () => {
     const { cookie, operatorId } = await signedInCookie();
-    // Awaited inside: a Prisma query is lazy and never runs until it is.
-    setTimeout(async () => {
-      await prisma.operatorSession.updateMany({
-        where: { operatorId },
-        data: { revokedAt: new Date() },
-      });
-    }, 300);
+    // Awaited below, so a failed revoke fails this test rather than surfacing
+    // as an unhandled rejection. A Prisma query is lazy: `then` runs it.
+    const revoked = new Promise((resolve) => setTimeout(resolve, 300)).then(() =>
+      prisma.operatorSession.updateMany({ where: { operatorId }, data: { revokedAt: new Date() } }),
+    );
 
     const { ended } = await readStream({ cookie }, () => false, 3_000);
 
+    await revoked;
     expect(ended).toBe(true);
   });
 

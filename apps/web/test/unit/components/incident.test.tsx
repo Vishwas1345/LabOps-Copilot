@@ -56,12 +56,12 @@ describe('FlowStepper', () => {
 });
 
 describe('ExpiryCountdown', () => {
-  it('counts down to the expiry once mounted', () => {
+  it('counts down to the expiry once mounted', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-16T10:00:00.000Z'));
     const { container, unmount } = mount(<ExpiryCountdown expiresAt="2026-10-16T10:02:05.000Z" />);
     expect(container.textContent).toContain('2:05 left');
-    act(() => vi.advanceTimersByTime(5000));
+    await act(async () => vi.advanceTimersByTime(5000));
     expect(container.textContent).toContain('2:00 left');
     unmount();
   });

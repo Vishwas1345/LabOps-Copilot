@@ -70,9 +70,10 @@ async function main() {
       .then((expired) => expired > 0 && log.info({ expired }, 'expired stale approvals'))
       .catch((error: unknown) => log.error({ err: error }, 'approval sweep failed'));
   // One tick for both housekeeping jobs; each is safe to run in every worker.
+  // Each step catches its own failure, so a tick never rejects.
   const tick = () => Promise.all([reconcile(), sweep()]);
   await tick();
-  const timer = setInterval(tick, RECONCILE_INTERVAL_MS);
+  const timer = setInterval(() => void tick(), RECONCILE_INTERVAL_MS);
 
   // Let the active job finish before exiting; BullMQ retries it if killed.
   // Once only: one Ctrl+C under a dev runner can arrive twice. A failed step
