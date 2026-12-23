@@ -72,6 +72,11 @@ jobs:
 
       - run: npm ci
 
+      # The typed lint rules read Prisma's types: without a generated client
+      # every prisma call is `any`, and a floating audit write goes unflagged.
+      - name: Generate Prisma client
+        run: npm run prisma:generate -w @labops/api
+
       - name: Lint
         run: npm run lint -w @labops/api
 
