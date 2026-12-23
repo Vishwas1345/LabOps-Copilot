@@ -66,6 +66,20 @@ export default tseslint.config(
   },
 
   {
+    // A promise nobody awaits fails silently: its rejection skips every catch
+    // and audit write. These rules need type information, so they read each
+    // app's tsconfig.
+    files: ['apps/**/*.ts', 'apps/**/*.tsx'],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+    },
+  },
+
+  {
     // Build and CI tooling. Plain JavaScript running on Node - not part of
     // either service's type-checked surface.
     files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
